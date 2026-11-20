@@ -1,6 +1,6 @@
-SERVICES_WITH_CONTRACTS := incidents backend
+SERVICES_WITH_CONTRACTS := incidents backend alerts notifications
 
-.PHONY: up up-apps prepare down reset ps logs env
+.PHONY: up up-apps prepare down reset ps logs env alert
 
 env: ## Crea .env a partir de .env.example si no existe
 	@test -f .env || cp .env.example .env
@@ -11,7 +11,7 @@ up: env ## Levanta solo bases de datos y NATS
 prepare: ## Genera los stubs de contratos en los repos que los necesitan
 	@for s in $(SERVICES_WITH_CONTRACTS); do \
 		echo "==> proto: beacon-$$s"; \
-		$(MAKE) -C ../beacon-$$s proto || exit 1; \
+		"$(MAKE)" -C ../beacon-$$s proto || exit 1; \
 	done
 
 up-apps: env prepare ## Construye y levanta infraestructura + aplicaciones
@@ -28,3 +28,6 @@ ps: ## Estado de los contenedores
 
 logs: ## Logs en vivo
 	docker compose --profile apps logs -f
+
+alert: ## Envía una alerta de prueba a Alertas
+	@scripts/send-alert.sh

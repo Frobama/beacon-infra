@@ -61,6 +61,7 @@ beacon/
 make up-apps    # genera contratos, construye imágenes y levanta todo
 make ps
 make down
+make alert      # envía una alerta de prueba (servicio, severidad y URL opcionales)
 ```
 
 | Servicio | URL local |
@@ -69,5 +70,37 @@ make down
 | Backend GraphQL | <http://localhost:3001/graphql> |
 | Incidentes (gRPC) | `localhost:9090` |
 | Incidentes (actuator) | <http://localhost:8081/actuator/health> |
+| Alertas HTTP | <http://localhost:8082> |
+| Alertas gRPC | `localhost:9091` |
+| Alertmanager (perfil `monitoring`) | <http://localhost:9093> |
 
 `make up` sigue levantando solo bases de datos y NATS, útil para desarrollar un servicio fuera de Docker.
+
+## Alertas y notificaciones
+
+`make up-apps` también construye `alerts` y `notifications`. El webhook de prueba
+se puede personalizar con:
+
+```bash
+./scripts/send-alert.sh [servicio] [severidad] [url-base]
+# equivalente:
+make alert
+```
+
+El fingerprint se deriva de servicio y severidad, por lo que repetir el envío
+permite comprobar la deduplicación. Define `ALERTS_WEBHOOK_TOKEN` para enviar
+un token Bearer. El canal de notificaciones se selecciona con
+`NOTIFY_CHANNEL=log`, `discord` o `slack`; para los dos últimos se configura
+`NOTIFY_WEBHOOK_URL`.
+
+El perfil opcional de monitoreo levanta Alertmanager:
+
+```bash
+docker compose --profile apps --profile monitoring up -d
+curl -X POST http://localhost:9093/api/v2/alerts \
+  -H 'Content-Type: application/json' \
+  -d '[{"labels":{"alertname":"Example","service":"checkout-api","severity":"critical"},"annotations":{"summary":"Example alert"}}]'
+```
+
+Alertmanager reenvía las alertas activas periódicamente al webhook de Alertas,
+lo que permite observar la deduplicación. En Windows se recomienda usar WSL2.

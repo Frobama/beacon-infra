@@ -75,11 +75,51 @@ services:
       DB_USER: ${INCIDENTS_DB_USER:-beacon}
       DB_PASSWORD: ${INCIDENTS_DB_PASSWORD:-beacon}
       GRPC_PORT: "9090"
+      NATS_URL: nats://nats:4222
     ports:
       - "${INCIDENTS_GRPC_PORT:-9090}:9090"
       - "${INCIDENTS_HTTP_PORT:-8081}:8080"
     depends_on:
       incidents-db:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    restart: unless-stopped
+
+  alerts:
+    profiles: ["apps"]
+    build:
+      context: ../beacon-alerts
+    environment:
+      HTTP_ADDR: ":8082"
+      GRPC_ADDR: ":9091"
+      DATABASE_URL: postgres://${ALERTS_DB_USER:-beacon}:${ALERTS_DB_PASSWORD:-beacon}@alerts-db:5432/${ALERTS_DB_NAME:-alerts}?sslmode=disable
+      INCIDENTS_GRPC_ADDR: incidents:9090
+      WEBHOOK_TOKEN: ${ALERTS_WEBHOOK_TOKEN:-}
+    ports:
+      - "${ALERTS_HTTP_PORT:-8082}:8082"
+      - "${ALERTS_GRPC_PORT:-9091}:9091"
+    depends_on:
+      alerts-db:
+        condition: service_healthy
+      incidents:
+        condition: service_started
+    restart: unless-stopped
+
+  notifications:
+    profiles: ["apps"]
+    build:
+      context: ../beacon-notifications
+    environment:
+      Nats__Url: nats://nats:4222
+      Mongo__ConnectionString: mongodb://${NOTIFICATIONS_DB_USER:-beacon}:${NOTIFICATIONS_DB_PASSWORD:-beacon}@notifications-db:27017/?authSource=admin
+      Mongo__Database: notifications
+      Channel__Type: ${NOTIFY_CHANNEL:-log}
+      Channel__WebhookUrl: ${NOTIFY_WEBHOOK_URL:-}
+    depends_on:
+      nats:
+        condition: service_healthy
+      notifications-db:
         condition: service_healthy
     restart: unless-stopped
 
@@ -90,11 +130,18 @@ services:
     environment:
       PORT: "3000"
       INCIDENTS_GRPC_URL: incidents:9090
+      ALERTS_GRPC_URL: alerts:9091
+      NATS_URL: nats://nats:4222
       CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-3000}
     ports:
       - "${BACKEND_PORT:-3001}:3000"
     depends_on:
-      - incidents
+      incidents:
+        condition: service_started
+      alerts:
+        condition: service_started
+      nats:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
@@ -107,6 +154,17 @@ services:
       - "${FRONTEND_PORT:-3000}:3000"
     depends_on:
       - backend
+    restart: unless-stopped
+
+  alertmanager:
+    profiles: ["monitoring"]
+    image: prom/alertmanager
+    ports:
+      - "${ALERTMANAGER_PORT:-9093}:9093"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
     restart: unless-stopped
 
 volumes:
