@@ -4,6 +4,12 @@ databases:
     port: 5432
     databasePath: /var/lib/postgresql/data
     storage: 2Gi
+    extraVolumes:
+      - name: run
+        emptyDir: {}
+    extraVolumeMounts:
+      - name: run
+        mountPath: /var/run/postgresql
     env:
       - name: POSTGRES_USER
         secretName: alerts-db
@@ -19,6 +25,12 @@ databases:
     port: 5432
     databasePath: /var/lib/postgresql/data
     storage: 2Gi
+    extraVolumes:
+      - name: run
+        emptyDir: {}
+    extraVolumeMounts:
+      - name: run
+        mountPath: /var/run/postgresql
     env:
       - name: POSTGRES_USER
         secretName: incidents-db

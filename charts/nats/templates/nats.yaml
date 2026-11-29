@@ -38,6 +38,14 @@ spec:
           image: "{{ .Values.natsImage.repository }}:{{ .Values.natsImage.tag }}"
           imagePullPolicy: {{ .Values.natsImage.pullPolicy }}
           args: ["--http_port", "8222"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           ports:
             - name: client
               containerPort: 4222
@@ -53,3 +61,6 @@ spec:
             periodSeconds: 5
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}

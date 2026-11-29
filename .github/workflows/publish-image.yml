@@ -38,7 +38,7 @@ jobs:
         run: docker build --pull -t "${{ inputs.image }}:ci" .
 
       - name: Scan image
-        uses: aquasecurity/trivy-action@v0.29.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ inputs.image }}:ci
           format: table
