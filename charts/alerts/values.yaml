@@ -1,0 +1,94 @@
+replicaCount: 1
+image:
+  repository: ghcr.io/frobama/beacon-alerts
+  tag: sha-placeholder
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+serviceAccount:
+  create: true
+  name: ""
+containerPorts:
+  - name: http
+    containerPort: 8082
+    protocol: TCP
+  - name: grpc
+    containerPort: 9091
+    protocol: TCP
+service:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
+    - name: grpc
+      port: 9091
+      targetPort: grpc
+env:
+  - name: HTTP_ADDR
+    value: :8082
+  - name: GRPC_ADDR
+    value: :9091
+  - name: INCIDENTS_GRPC_ADDR
+    value: incidents.beacon.svc.cluster.local:9090
+  - name: MIGRATE_ON_START
+    value: "false"
+secretEnv:
+  - name: DATABASE_URL
+    secretName: alerts-app
+    key: database-url
+  - name: WEBHOOK_TOKEN
+    secretName: alerts-app
+    key: webhook-token
+configMap:
+  enabled: false
+  data: {}
+secret:
+  create: false
+  name: ""
+  data: {}
+probes:
+  liveness:
+    enabled: true
+    path: /livez
+    port: http
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 2
+  readiness:
+    enabled: true
+    path: /healthz
+    port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 2
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+migration:
+  command: ["./alerts", "migrate"]
+ingress:
+  enabled: true
+  className: nginx
+  host: alerts.localtest.me
+  path: /
+  servicePort: http
+  proxyReadTimeout: "60"
+  proxySendTimeout: "60"
+  annotations: {}
+  paths: []
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1

@@ -1,0 +1,24 @@
+name: Reusable .NET quality
+
+on:
+  workflow_call:
+    inputs:
+      solution:
+        type: string
+        required: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet restore "${{ inputs.solution }}"
+      - run: dotnet test "${{ inputs.solution }}" --no-restore -p:CollectCoverage=true -p:CoverletOutputFormat=cobertura -p:Threshold=60 -p:ThresholdType=line -p:ExcludeByFile="**/gen/**/*.cs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dotnet-coverage
+          path: "**/coverage.cobertura.xml"

@@ -1,0 +1,71 @@
+name: End-to-end test in kind
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      GHCR_READ_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - run: go install github.com/yannh/kubeconform/cmd/kubeconform@v0.6.7
+      - uses: helm/kind-action@v1.12.0
+        with:
+          cluster_name: beacon
+          config: kind/kind-config.yaml
+      - name: Log in to GHCR and create pull secret
+        env:
+          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          echo "$GHCR_READ_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          kubectl apply -f k8s/namespaces.yaml
+          scripts/k8s-secrets.sh
+      - name: Install cluster add-ons
+        run: |
+          kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.12.1/deploy/static/provider/kind/deploy.yaml
+          kubectl rollout status deployment/ingress-nginx-controller -n ingress-nginx --timeout=180s
+          kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.7.2/components.yaml
+          kubectl patch deployment metrics-server -n kube-system --type=json -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+      - name: Deploy charts
+        env:
+          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: make k8s-deploy VALUES_FILE= IMAGE_TAG= IMAGE_PULL_SECRET=ghcr-pull
+      - name: Wait for application workloads
+        run: |
+          for deployment in incidents alerts notifications backend frontend; do
+            kubectl rollout status deployment/"$deployment" -n beacon --timeout=300s
+          done
+      - name: Send alert through the Ingress and verify GraphQL
+        run: |
+          ALERTS_WEBHOOK_TOKEN=beacon-local-token \
+            scripts/send-alert.sh e2e-checkout critical http://alerts.localtest.me
+          for attempt in $(seq 1 30); do
+            result="$(curl --silent --show-error \
+              -H 'Content-Type: application/json' \
+              -d '{"query":"{ incidents { id title } }"}' \
+              http://beacon.localtest.me/graphql)"
+            if echo "$result" | grep -q 'e2e-checkout'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The alert did not create an incident visible through GraphQL."
+          exit 1

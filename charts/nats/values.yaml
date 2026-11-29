@@ -1,0 +1,11 @@
+natsImage:
+  repository: nats
+  tag: 2.10.25-alpine
+  pullPolicy: IfNotPresent
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi

@@ -1,0 +1,50 @@
+databases:
+  - name: alerts-db
+    image: timescale/timescaledb:2.22.1-pg16
+    port: 5432
+    databasePath: /var/lib/postgresql/data
+    storage: 2Gi
+    env:
+      - name: POSTGRES_USER
+        secretName: alerts-db
+        key: username
+      - name: POSTGRES_PASSWORD
+        secretName: alerts-db
+        key: password
+      - name: POSTGRES_DB
+        secretName: alerts-db
+        key: database
+  - name: incidents-db
+    image: postgres:16-alpine
+    port: 5432
+    databasePath: /var/lib/postgresql/data
+    storage: 2Gi
+    env:
+      - name: POSTGRES_USER
+        secretName: incidents-db
+        key: username
+      - name: POSTGRES_PASSWORD
+        secretName: incidents-db
+        key: password
+      - name: POSTGRES_DB
+        secretName: incidents-db
+        key: database
+  - name: notifications-db
+    image: mongo:7.0
+    port: 27017
+    databasePath: /data/db
+    storage: 2Gi
+    env:
+      - name: MONGO_INITDB_ROOT_USERNAME
+        secretName: notifications-db
+        key: username
+      - name: MONGO_INITDB_ROOT_PASSWORD
+        secretName: notifications-db
+        key: password
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 750m
+    memory: 1Gi
