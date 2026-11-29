@@ -1,0 +1,10 @@
+route:
+  receiver: beacon
+  group_by: ["alertname", "service"]
+  group_wait: 5s
+
+receivers:
+  - name: beacon
+    webhook_configs:
+      - url: http://alerts:8082/webhooks/alertmanager
+        send_resolved: false

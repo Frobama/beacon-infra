@@ -1,0 +1,49 @@
+name: Validate Kubernetes charts
+
+on:
+  pull_request:
+    paths:
+      - "charts/**"
+      - "k8s/**"
+      - "kind/**"
+      - "values-local.yaml"
+      - ".github/workflows/charts.yml"
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  charts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - run: go install github.com/yannh/kubeconform/cmd/kubeconform@v0.6.7
+      - name: Resolve chart libraries and lint
+        shell: bash
+        run: |
+          for chart in backend frontend incidents alerts notifications; do
+            helm dependency build "charts/$chart"
+          done
+          for chart in charts/*; do
+            helm lint "$chart"
+            if [[ "$(basename "$chart")" != "beacon-lib" ]]; then
+              helm template "$(basename "$chart")" "$chart" --values values-local.yaml > "/tmp/$(basename "$chart").yaml"
+              kubeconform -strict "/tmp/$(basename "$chart").yaml"
+            fi
+          done
+      - name: Scan Kubernetes configuration
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "1"

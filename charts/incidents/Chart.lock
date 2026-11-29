@@ -1,0 +1,6 @@
+dependencies:
+- name: beacon-lib
+  repository: file://../beacon-lib
+  version: 0.1.0
+digest: sha256:97d2a3129438f22171c83d63425fa7015fa0d04bc31ff8e4888c4859f84cad18
+generated: "2026-11-28T00:00:37.658461852-03:00"

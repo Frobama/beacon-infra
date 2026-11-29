@@ -1,3 +1,4 @@
 .env
+charts/*/charts/
 .idea/
 .vscode/

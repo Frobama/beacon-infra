@@ -1,0 +1,30 @@
+name: Reusable Go quality
+
+on:
+  workflow_call:
+    inputs:
+      coverage-threshold:
+        type: number
+        required: false
+        default: 60
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go vet ./...
+      - name: Tests and coverage
+        shell: bash
+        run: |
+          go test ./internal/... ./cmd/... -coverprofile=coverage.out
+          total="$(go tool cover -func=coverage.out | awk '/^total:/ {gsub(/%/, "", $3); print $3}')"
+          awk -v total="$total" -v threshold="${{ inputs.coverage-threshold }}" 'BEGIN { if (total + 0 < threshold) { printf "Coverage %.2f%% is below %.2f%%\n", total, threshold; exit 1 } }'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: go-coverage
+          path: coverage.out

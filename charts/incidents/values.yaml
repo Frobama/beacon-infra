@@ -1,0 +1,90 @@
+replicaCount: 1
+image:
+  repository: ghcr.io/frobama/beacon-incidents
+  tag: sha-placeholder
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+serviceAccount:
+  create: true
+  name: ""
+containerPorts:
+  - name: http
+    containerPort: 8080
+    protocol: TCP
+  - name: grpc
+    containerPort: 9090
+    protocol: TCP
+service:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: grpc
+      port: 9090
+      targetPort: grpc
+env:
+  - name: DB_URL
+    value: jdbc:postgresql://incidents-db.data.svc.cluster.local:5432/incidents
+  - name: GRPC_PORT
+    value: "9090"
+  - name: NATS_URL
+    value: nats://nats.messaging.svc.cluster.local:4222
+secretEnv:
+  - name: DB_USER
+    secretName: incidents-app
+    key: db-user
+  - name: DB_PASSWORD
+    secretName: incidents-app
+    key: db-password
+configMap:
+  enabled: false
+  data: {}
+secret:
+  create: false
+  name: ""
+  data: {}
+probes:
+  liveness:
+    enabled: true
+    path: /actuator/health/liveness
+    port: http
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 3
+  readiness:
+    enabled: true
+    path: /actuator/health/readiness
+    port: http
+    initialDelaySeconds: 15
+    periodSeconds: 5
+    timeoutSeconds: 3
+resources:
+  requests:
+    cpu: 150m
+    memory: 384Mi
+  limits:
+    cpu: 750m
+    memory: 768Mi
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+ingress:
+  enabled: false
+  className: nginx
+  host: beacon.localtest.me
+  path: /
+  servicePort: http
+  proxyReadTimeout: "3600"
+  proxySendTimeout: "3600"
+  annotations: {}
+  paths: []
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1

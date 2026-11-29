@@ -1,0 +1,39 @@
+name: Bump image chart version
+
+on:
+  repository_dispatch:
+    types: [image-published]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate notification and update chart tag
+        env:
+          SERVICE: ${{ github.event.client_payload.service }}
+          IMAGE_TAG: ${{ github.event.client_payload.tag }}
+        shell: bash
+        run: |
+          case "$SERVICE" in
+            backend|frontend|incidents|alerts|notifications) ;;
+            *) echo "::error::Unknown image service"; exit 1 ;;
+          esac
+          if [[ ! "$IMAGE_TAG" =~ ^(sha-[a-f0-9]{7}|v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::Invalid image tag"
+            exit 1
+          fi
+          sed -i "s/^  tag: .*/  tag: ${IMAGE_TAG}/" "charts/${SERVICE}/values.yaml"
+          git diff --check
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/image-${{ github.event.client_payload.service }}-${{ github.event.client_payload.tag }}
+          delete-branch: true
+          title: "chore: bump service image tag"
+          commit-message: "chore: bump ${{ github.event.client_payload.service }} image"
+          body: "Automated image update from GHCR."
+          add-paths: charts/${{ github.event.client_payload.service }}/values.yaml

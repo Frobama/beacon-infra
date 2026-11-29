@@ -1,0 +1,88 @@
+replicaCount: 1
+image:
+  repository: ghcr.io/frobama/beacon-frontend
+  tag: sha-placeholder
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+serviceAccount:
+  create: true
+  name: ""
+containerPorts:
+  - name: http
+    containerPort: 3000
+    protocol: TCP
+service:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      protocol: TCP
+env:
+  - name: PORT
+    value: "3000"
+  - name: HOSTNAME
+    value: 0.0.0.0
+  - name: NEXT_PUBLIC_GRAPHQL_URL
+    value: /graphql
+secretEnv: []
+configMap:
+  enabled: false
+  data: {}
+secret:
+  create: false
+  name: ""
+  data: {}
+probes:
+  liveness:
+    enabled: true
+    path: /api/health
+    port: http
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 2
+  readiness:
+    enabled: true
+    path: /api/health
+    port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 2
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+ingress:
+  enabled: true
+  className: nginx
+  host: beacon.localtest.me
+  path: /
+  servicePort: http
+  proxyReadTimeout: "3600"
+  proxySendTimeout: "3600"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+  paths:
+    - path: /
+      pathType: Prefix
+      serviceName: frontend
+      servicePort: http
+    - path: /graphql
+      pathType: Prefix
+      serviceName: backend
+      servicePort: http
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1

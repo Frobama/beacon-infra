@@ -1,0 +1,5 @@
+apiVersion: v2
+name: beacon-lib
+description: Shared workload templates for Beacon services
+type: library
+version: 0.1.0

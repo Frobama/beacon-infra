@@ -1,0 +1,25 @@
+name: Reusable Node quality
+
+on:
+  workflow_call:
+    inputs:
+      coverage:
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - if: inputs.coverage
+        run: npm run test:cov -- --runInBand
+      - if: inputs.coverage == false
+        run: npm run build

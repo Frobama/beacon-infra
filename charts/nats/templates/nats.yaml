@@ -1,0 +1,55 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: nats
+  labels:
+    app.kubernetes.io/name: nats
+spec:
+  selector:
+    app.kubernetes.io/name: nats
+  ports:
+    - name: client
+      port: 4222
+      targetPort: client
+    - name: monitor
+      port: 8222
+      targetPort: monitor
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nats
+  labels:
+    app.kubernetes.io/name: nats
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nats
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nats
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: nats
+          image: "{{ .Values.natsImage.repository }}:{{ .Values.natsImage.tag }}"
+          imagePullPolicy: {{ .Values.natsImage.pullPolicy }}
+          args: ["--http_port", "8222"]
+          ports:
+            - name: client
+              containerPort: 4222
+            - name: monitor
+              containerPort: 8222
+          livenessProbe:
+            tcpSocket:
+              port: client
+            periodSeconds: 10
+          readinessProbe:
+            tcpSocket:
+              port: client
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
