@@ -34,10 +34,21 @@ spec:
       securityContext:
         runAsNonRoot: true
         fsGroup: 10001
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- with .extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       containers:
         - name: {{ .name }}
           image: {{ .image | quote }}
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: database
               containerPort: {{ .port }}
@@ -64,6 +75,11 @@ spec:
           volumeMounts:
             - name: data
               mountPath: {{ .databasePath }}
+            - name: tmp
+              mountPath: /tmp
+            {{- with .extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: data

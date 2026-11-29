@@ -33,6 +33,12 @@ secret:
   create: false
   name: ""
   data: {}
+extraVolumes:
+  - name: next-cache
+    emptyDir: {}
+extraVolumeMounts:
+  - name: next-cache
+    mountPath: /app/.next/cache
 probes:
   liveness:
     enabled: true
