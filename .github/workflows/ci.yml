@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Lint de YAML
-        run: pipx run yamllint .
+        run: pipx run yamllint -c yamllint.yml .
 
       - name: Validar docker-compose
         run: docker compose --env-file .env.example config -q

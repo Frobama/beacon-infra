@@ -38,7 +38,7 @@ jobs:
         run: docker build --pull -t "${{ inputs.image }}:ci" .
 
       - name: Scan image
-        uses: aquasecurity/trivy-action@0.29.0
+        uses: aquasecurity/trivy-action@v0.29.0
         with:
           image-ref: ${{ inputs.image }}:ci
           format: table
@@ -85,8 +85,8 @@ jobs:
           IMAGE_TAG: sha-${{ github.sha }}
         run: |
           if [[ -z "$GH_TOKEN" ]]; then
-            echo "::error::Configure the organization secret INFRA_DISPATCH_TOKEN to open image bump PRs."
-            exit 1
+            echo "::warning::INFRA_DISPATCH_TOKEN is not configured; skipping the image bump dispatch."
+            exit 0
           fi
           IMAGE_TAG="sha-$(git rev-parse --short=7 HEAD)"
           gh api repos/Frobama/beacon-infra/dispatches \

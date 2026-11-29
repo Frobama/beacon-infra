@@ -11,12 +11,22 @@ on:
         type: string
         required: false
         default: "--runInBand"
+      generate-contracts:
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - if: inputs.generate-contracts
+        uses: bufbuild/buf-setup-action@v1
+        with:
+          github_token: ${{ github.token }}
+      - if: inputs.generate-contracts
+        run: make proto
       - uses: actions/setup-node@v4
         with:
           node-version: 22
