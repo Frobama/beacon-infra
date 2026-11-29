@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           case "$SERVICE" in
-            backend|frontend|incidents|alerts|notifications) ;;
+            backend|frontend|incidents|alerts|notifications|mcp) ;;
             *) echo "::error::Unknown image service"; exit 1 ;;
           esac
           if [[ ! "$IMAGE_TAG" =~ ^(sha-[a-f0-9]{7}|v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then

@@ -1,0 +1,1 @@
+{{ include "beacon-lib.workload" . }}

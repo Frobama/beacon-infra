@@ -1,0 +1,75 @@
+replicaCount: 1
+image:
+  repository: ghcr.io/frobama/beacon-mcp
+  tag: sha-placeholder
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+serviceAccount:
+  create: true
+  name: ""
+containerPorts:
+  - name: http
+    containerPort: 8090
+    protocol: TCP
+service:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8090
+      targetPort: http
+      protocol: TCP
+env:
+  - name: PORT
+    value: "8090"
+  - name: GEMINI_MODEL
+    value: gemini-3.5-flash-lite
+secretEnv:
+  - name: MCP_API_TOKEN
+    secretName: mcp-app
+    key: api-token
+  - name: GEMINI_API_KEY
+    secretName: mcp-app
+    key: gemini-api-key
+configMap:
+  enabled: false
+  data: {}
+secret:
+  create: false
+  name: ""
+  data: {}
+probes:
+  liveness:
+    enabled: true
+    path: /livez
+    port: http
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 2
+  readiness:
+    enabled: true
+    path: /readyz
+    port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 2
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 300m
+    memory: 256Mi
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+ingress:
+  enabled: false
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1

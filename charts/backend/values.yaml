@@ -27,7 +27,12 @@ env:
     value: alerts.beacon.svc.cluster.local:9091
   - name: NATS_URL
     value: nats://nats.messaging.svc.cluster.local:4222
-secretEnv: []
+  - name: MCP_URL
+    value: http://mcp.beacon.svc.cluster.local:8090
+secretEnv:
+  - name: MCP_API_TOKEN
+    secretName: mcp-app
+    key: api-token
 configMap:
   enabled: false
   data: {}

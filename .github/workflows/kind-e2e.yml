@@ -50,22 +50,55 @@ jobs:
         run: make k8s-deploy VALUES_FILE= IMAGE_TAG= IMAGE_PULL_SECRET=ghcr-pull
       - name: Wait for application workloads
         run: |
-          for deployment in incidents alerts notifications backend frontend; do
+          for deployment in incidents alerts notifications mcp backend frontend; do
             kubectl rollout status deployment/"$deployment" -n beacon --timeout=300s
           done
-      - name: Send alert through the Ingress and verify GraphQL
+      - name: Send alert, resolve incident, and verify MCP postmortem generation
         run: |
           ALERTS_WEBHOOK_TOKEN=beacon-local-token \
             scripts/send-alert.sh e2e-checkout critical http://alerts.localtest.me
+          INCIDENT_ID=""
           for attempt in $(seq 1 30); do
             result="$(curl --silent --show-error \
               -H 'Content-Type: application/json' \
               -d '{"query":"{ incidents { id title } }"}' \
               http://beacon.localtest.me/graphql)"
             if echo "$result" | grep -q 'e2e-checkout'; then
-              exit 0
+              INCIDENT_ID="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(next((i["id"] for i in d["data"]["incidents"] if "e2e-checkout" in i["title"]), ""))' "$result")"
+              if [ -n "$INCIDENT_ID" ]; then
+                break
+              fi
             fi
             sleep 2
           done
-          echo "::error::The alert did not create an incident visible through GraphQL."
-          exit 1
+          if [ -z "$INCIDENT_ID" ]; then
+            echo "::error::The alert did not create an incident visible through GraphQL."
+            exit 1
+          fi
+
+          # Verify AI analysis via MCP
+          analysis="$(curl --silent --show-error \
+            -H 'Content-Type: application/json' \
+            -d "{\"query\":\"{ incident(id: \\\"$INCIDENT_ID\\\") { aiSummary suggestedSeverity { severity } } }\"}" \
+            http://beacon.localtest.me/graphql)"
+          echo "$analysis" | grep -q 'suggestedSeverity'
+
+          # Resolve incident and generate postmortem draft via MCP
+          curl --silent --show-error \
+            -H 'Content-Type: application/json' \
+            -d "{\"query\":\"mutation { resolveIncident(id: \\\"$INCIDENT_ID\\\") { id status } }\"}" \
+            http://beacon.localtest.me/graphql | grep -q 'RESOLVED'
+
+          pm_draft="$(curl --silent --show-error \
+            -H 'Content-Type: application/json' \
+            -d "{\"query\":\"mutation { generatePostmortem(incidentId: \\\"$INCIDENT_ID\\\") { incidentId status origin contentMarkdown } }\"}" \
+            http://beacon.localtest.me/graphql)"
+          echo "$pm_draft" | grep -q 'DRAFT'
+          echo "$pm_draft" | grep -q 'Resumen'
+
+          # Publish postmortem and verify incident moves to POSTMORTEM
+          pm_pub="$(curl --silent --show-error \
+            -H 'Content-Type: application/json' \
+            -d "{\"query\":\"mutation { publishPostmortem(incidentId: \\\"$INCIDENT_ID\\\") { incidentId status } }\"}" \
+            http://beacon.localtest.me/graphql)"
+          echo "$pm_pub" | grep -q 'PUBLISHED'

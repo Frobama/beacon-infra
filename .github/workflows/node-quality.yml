@@ -7,6 +7,10 @@ on:
         type: boolean
         required: false
         default: false
+      test-args:
+        type: string
+        required: false
+        default: "--runInBand"
 
 jobs:
   quality:
@@ -20,6 +24,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - if: inputs.coverage
-        run: npm run test:cov -- --runInBand
+        run: npm run test:cov -- ${{ inputs.test-args }}
       - if: inputs.coverage == false
         run: npm run build

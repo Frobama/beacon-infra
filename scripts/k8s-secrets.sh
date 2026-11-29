@@ -30,6 +30,8 @@ notifications_user="$(env_value NOTIFICATIONS_DB_USER beacon)"
 notifications_password="$(env_value NOTIFICATIONS_DB_PASSWORD beacon-local-only)"
 webhook_token="$(env_value ALERTS_WEBHOOK_TOKEN beacon-local-token)"
 notification_webhook="$(env_value NOTIFY_WEBHOOK_URL '')"
+mcp_api_token="$(env_value MCP_API_TOKEN beacon-local-mcp-token)"
+gemini_api_key="$(env_value GEMINI_API_KEY '')"
 
 create_secret data alerts-db \
   --from-literal=username="$alerts_user" \
@@ -51,6 +53,9 @@ create_secret beacon alerts-app \
 create_secret beacon notifications-app \
   --from-literal=mongo-connection-string="mongodb://${notifications_user}:${notifications_password}@notifications-db.data.svc.cluster.local:27017/?authSource=admin" \
   --from-literal=webhook-url="$notification_webhook"
+create_secret beacon mcp-app \
+  --from-literal=api-token="$mcp_api_token" \
+  --from-literal=gemini-api-key="$gemini_api_key"
 
 if [[ -n "${GHCR_READ_TOKEN:-}" ]]; then
   kubectl create secret docker-registry ghcr-pull -n beacon \

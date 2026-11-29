@@ -1,6 +1,6 @@
 SERVICES_WITH_CONTRACTS := incidents backend alerts notifications
 KIND_CLUSTER ?= beacon
-K8S_SERVICES := incidents alerts notifications backend frontend
+K8S_SERVICES := incidents alerts notifications mcp backend frontend
 GHCR_ORG := ghcr.io/frobama
 IMAGE_TAG ?= local
 VALUES_FILE ?= values-local.yaml
@@ -54,14 +54,15 @@ k8s-down: ## Elimina el cluster kind (incluidos sus volúmenes locales)
 k8s-deploy: ## Despliega bases, mensajería y aplicaciones mediante Helm
 	kubectl apply -f k8s/namespaces.yaml
 	scripts/k8s-secrets.sh
-	@for chart in backend frontend incidents alerts notifications; do helm dependency build charts/$$chart || exit 1; done
+	@for chart in backend frontend incidents alerts notifications mcp; do helm dependency build charts/$$chart || exit 1; done
 	helm upgrade --install data charts/data --namespace data $(HELM_VALUES_ARGS) --wait --timeout 5m
 	@for database in incidents-db alerts-db notifications-db; do kubectl rollout status statefulset/$$database -n data --timeout=300s || exit 1; done
 	helm upgrade --install nats charts/nats --namespace messaging $(HELM_VALUES_ARGS) --wait --timeout 5m
 	kubectl rollout status deployment/nats -n messaging --timeout=300s
-	@for service in incidents alerts notifications backend frontend; do \
+	@for service in incidents alerts notifications mcp backend frontend; do \
 		helm upgrade --install "$$service" "charts/$$service" --namespace beacon $(HELM_VALUES_ARGS) $(HELM_IMAGE_ARGS) --wait --timeout 5m || exit 1; \
 	done
+	kubectl apply -f k8s/netpol-mcp.yaml
 
 k8s-status: ## Muestra pods, servicios e ingress de los namespaces Beacon
 	kubectl get pods,services,ingress -n beacon
@@ -79,11 +80,11 @@ k8s-load: prepare ## Construye las imágenes locales y las carga en kind
 	kind load docker-image --name $(KIND_CLUSTER) $(foreach service,$(K8S_SERVICES),$(GHCR_ORG)/beacon-$(service):$(IMAGE_TAG))
 
 charts-lint: ## Valida todos los charts y el esquema de los manifiestos
-	@for chart in backend frontend incidents alerts notifications; do helm dependency build charts/$$chart || exit 1; done
+	@for chart in backend frontend incidents alerts notifications mcp; do helm dependency build charts/$$chart || exit 1; done
 	@for chart in charts/*; do \
 		helm lint "$$chart" || exit 1; \
 		if [ "$$(basename "$$chart")" != "beacon-lib" ]; then \
-			helm template "$$(basename "$$chart")" "$$chart" --values values-local.yaml >/tmp/beacon-chart.yaml || exit 1; \
+			helm template "$$(basename "$${chart}")" "$$chart" --values values-local.yaml >/tmp/beacon-chart.yaml || exit 1; \
 			kubeconform -strict /tmp/beacon-chart.yaml || exit 1; \
 		fi; \
 	done

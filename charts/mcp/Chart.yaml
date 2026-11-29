@@ -1,0 +1,10 @@
+apiVersion: v2
+name: mcp
+description: Beacon MCP read-only analysis service
+type: application
+version: 0.1.0
+appVersion: "0.4.0"
+dependencies:
+  - name: beacon-lib
+    version: 0.1.0
+    repository: file://../beacon-lib

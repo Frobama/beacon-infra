@@ -30,7 +30,7 @@ jobs:
       - name: Resolve chart libraries and lint
         shell: bash
         run: |
-          for chart in backend frontend incidents alerts notifications; do
+          for chart in backend frontend incidents alerts notifications mcp; do
             helm dependency build "charts/$chart"
           done
           for chart in charts/*; do
