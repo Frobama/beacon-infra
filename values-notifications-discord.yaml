@@ -1,0 +1,18 @@
+# Overlay para enviar las notificaciones a Discord en el clúster local.
+#
+# Helm reemplaza listas completas al fusionar valores, así que no basta con
+# `--set env[2].value=discord`: hay que redeclarar toda la lista `env`.
+# El webhook se toma del Secret `notifications-app` (clave `webhook-url`),
+# creado por scripts/k8s-secrets.sh a partir de NOTIFY_WEBHOOK_URL.
+#
+# Uso:
+#   helm upgrade --install notifications charts/notifications -n beacon \
+#     -f values-local.yaml -f values-notifications-discord.yaml \
+#     --wait --timeout 5m
+env:
+  - name: Nats__Url
+    value: nats://nats.messaging.svc.cluster.local:4222
+  - name: Mongo__Database
+    value: notifications
+  - name: Channel__Type
+    value: discord
