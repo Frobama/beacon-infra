@@ -29,10 +29,30 @@ env:
     value: nats://nats.messaging.svc.cluster.local:4222
   - name: MCP_URL
     value: http://mcp.beacon.svc.cluster.local:8090
+  - name: MCP_DIAGNOSIS_NAMESPACE
+    value: demo-apps
+  # Budget for a full runbook execution (must exceed the MCP rollout timeout).
+  - name: MCP_RUNBOOK_TIMEOUT_MS
+    value: "120000"
+  # Approval token lifetime (seconds) and JWT session lifetime (seconds).
+  - name: RUNBOOK_APPROVAL_TOKEN_TTL_SECONDS
+    value: "120"
+  - name: JWT_EXPIRES_IN_SECONDS
+    value: "3600"
 secretEnv:
   - name: MCP_API_TOKEN
     secretName: mcp-app
     key: api-token
+  # Shared with the MCP so it can verify the approval token HMAC.
+  - name: MCP_APPROVAL_SECRET
+    secretName: mcp-app
+    key: approval-secret
+  - name: JWT_SECRET
+    secretName: backend-app
+    key: jwt-secret
+  - name: AUTH_USERS
+    secretName: backend-app
+    key: auth-users
 configMap:
   enabled: false
   data: {}

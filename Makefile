@@ -5,10 +5,18 @@ GHCR_ORG := ghcr.io/frobama
 IMAGE_TAG ?= local
 VALUES_FILE ?= values-local.yaml
 IMAGE_PULL_SECRET ?=
+DEMO_NAMESPACE ?= demo-apps
+DEMO_RELEASE ?= demo-app
+OBS_NAMESPACE ?= observability
+OBS_RELEASE ?= observability
+MCP_SA ?= mcp
+MCP_SA_NAMESPACE ?= beacon
 HELM_VALUES_ARGS = $(if $(VALUES_FILE),--values $(VALUES_FILE),)
 HELM_IMAGE_ARGS = $(if $(IMAGE_TAG),--set image.tag=$(IMAGE_TAG),) $(if $(IMAGE_PULL_SECRET),--set-string imagePullSecrets[0]=$(IMAGE_PULL_SECRET),)
+DEMO_IMAGE = $(GHCR_ORG)/beacon-demo-app:$(IMAGE_TAG)
+DEMO_HELM_ARGS = --namespace $(DEMO_NAMESPACE) $(HELM_VALUES_ARGS) $(HELM_IMAGE_ARGS)
 
-.PHONY: up up-apps prepare down reset ps logs env alert k8s-up k8s-down k8s-deploy k8s-status k8s-logs k8s-load charts-lint
+.PHONY: up up-apps prepare down reset ps logs env alert k8s-up k8s-down k8s-deploy k8s-status k8s-logs k8s-load charts-lint demo-image demo-up demo-break-oom demo-break-image demo-break-crash demo-fix obs-up obs-down verify-rbac netpol-check
 
 env: ## Crea .env a partir de .env.example si no existe
 	@test -f .env || cp .env.example .env
@@ -88,3 +96,46 @@ charts-lint: ## Valida todos los charts y el esquema de los manifiestos
 			kubeconform -strict /tmp/beacon-chart.yaml || exit 1; \
 		fi; \
 	done
+
+# ---------------------------------------------------------------------------
+# Demo workload (phase 5A read-only diagnosis)
+# ---------------------------------------------------------------------------
+
+demo-image: ## Construye la imagen de demo y la carga en kind
+	docker build -t $(DEMO_IMAGE) demo-app
+	kind load docker-image --name $(KIND_CLUSTER) $(DEMO_IMAGE)
+
+demo-up: ## Despliega la app de demo sana en el namespace demo-apps
+	helm upgrade --install $(DEMO_RELEASE) charts/demo-app $(DEMO_HELM_ARGS) --wait --timeout 3m
+
+demo-break-oom: ## Rompe la app de demo simulando OOMKilled
+	helm upgrade --install $(DEMO_RELEASE) charts/demo-app $(DEMO_HELM_ARGS) --set failureMode=oom --set oomAfterMs=1000
+
+demo-break-image: ## Rompe la app de demo con una imagen inexistente (ImagePullBackOff)
+	helm upgrade --install $(DEMO_RELEASE) charts/demo-app $(DEMO_HELM_ARGS) --set image.tag=broken
+
+demo-break-crash: ## Rompe la app de demo con un crash al arrancar (CrashLoopBackOff)
+	helm upgrade --install $(DEMO_RELEASE) charts/demo-app $(DEMO_HELM_ARGS) --set failureMode=crash --set crashAfterMs=1000
+
+demo-fix: ## Restaura la app de demo a un estado sano
+	helm upgrade --install $(DEMO_RELEASE) charts/demo-app $(DEMO_HELM_ARGS) --set failureMode=none --wait --timeout 3m
+
+# ---------------------------------------------------------------------------
+# Observability (Prometheus + Alertmanager + kube-state-metrics)
+# ---------------------------------------------------------------------------
+
+obs-up: ## Despliega el stack de observabilidad que alimenta las alertas de demo
+	helm upgrade --install $(OBS_RELEASE) charts/observability --namespace $(OBS_NAMESPACE) $(HELM_VALUES_ARGS) --wait --timeout 5m
+
+obs-down: ## Elimina el stack de observabilidad
+	helm uninstall $(OBS_RELEASE) --namespace $(OBS_NAMESPACE)
+
+# ---------------------------------------------------------------------------
+# Phase 5B security checks
+# ---------------------------------------------------------------------------
+
+verify-rbac: ## Comprueba el RBAC del MCP impersonando su service account
+	MCP_SA=$(MCP_SA) MCP_SA_NAMESPACE=$(MCP_SA_NAMESPACE) DEMO_NAMESPACE=$(DEMO_NAMESPACE) scripts/verify-rbac.sh
+
+netpol-check: ## Comprueba que la NetworkPolicy bloquea el acceso al MCP desde otro pod
+	MCP_NAMESPACE=beacon MCP_PORT=8090 scripts/verify-netpol.sh

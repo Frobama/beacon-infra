@@ -1,0 +1,105 @@
+# The observability stack is cluster-only: kube-state-metrics reads the
+# Kubernetes API, so it has no equivalent in docker compose.
+#
+# NOTE: this file intentionally does not define a root-level `image` key.
+# values-local.yaml sets `image.tag: local` at the root for the service charts;
+# using per-component image blocks keeps this chart independent from it.
+
+prometheus:
+  image:
+    repository: prom/prometheus
+    tag: v2.55.1
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  scrapeInterval: 15s
+  evaluationInterval: 15s
+  retention: 2h
+  service:
+    type: ClusterIP
+    port: 9090
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+alertmanager:
+  image:
+    repository: prom/alertmanager
+    tag: v0.27.0
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    port: 9093
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  webhook:
+    # In-cluster address of the beacon-alerts HTTP API.
+    url: http://alerts.beacon.svc.cluster.local:8082/webhooks/alertmanager
+    tokenSecret:
+      enabled: true
+      # Created by scripts/k8s-secrets.sh in the observability namespace with the
+      # same value as the alerts-app webhook token.
+      name: alerts-webhook-token
+      key: webhook-token
+
+kubeStateMetrics:
+  image:
+    repository: registry.k8s.io/kube-state-metrics/kube-state-metrics
+    tag: v2.14.0
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+rules:
+  # Namespace watched by the demo workload alerts.
+  demoNamespace: demo-apps
+  # Alerts that a Deployment has replicas that are not available.
+  deploymentUnavailable:
+    enabled: true
+    for: 30s
+    severity: high
+  # Alerts that a Deployment has fewer available replicas than desired.
+  replicasBelowDesired:
+    enabled: true
+    for: 2m
+    severity: high
+  # Alerts that a container restarts repeatedly (CrashLoopBackOff-like).
+  podRestartLoop:
+    enabled: true
+    for: 1m
+    severity: high
+    # Restarts within a 10 minute window that trigger the alert.
+    threshold: 3
+  # Alerts that a container was terminated with OOMKilled.
+  containerOomKilled:
+    enabled: true
+    for: 1m
+    severity: high
+  # Alerts that a container cannot pull its image.
+  imagePullError:
+    enabled: true
+    for: 1m
+    severity: high
+  # Alerts that a Pod stays not Ready.
+  podNotReady:
+    enabled: true
+    for: 2m
+    severity: warning

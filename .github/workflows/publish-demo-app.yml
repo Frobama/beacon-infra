@@ -1,0 +1,28 @@
+name: demo-app image
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "demo-app/**"
+      - ".github/workflows/publish-demo-app.yml"
+      - ".github/workflows/publish-image.yml"
+  pull_request:
+    paths:
+      - "demo-app/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      image: ghcr.io/frobama/beacon-demo-app
+      service: demo-app
+      context: demo-app
+      # demo-app is not a Beacon service chart: never dispatch an image bump.
+      dispatch: false
+    secrets: inherit

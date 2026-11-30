@@ -1,0 +1,52 @@
+{{- if .Values.rbac.enabled }}
+{{- $sa := include "beacon-lib.name" . }}
+{{- $ns := .Release.Namespace }}
+{{- $role := printf "%s-%s" (include "beacon-lib.name" .) (ternary "runbook" "read" .Values.rbac.writeEnabled) }}
+{{- range .Values.rbac.namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $role }}
+  namespace: {{ . }}
+  labels:
+    {{- include "beacon-lib.labels" $ | nindent 4 }}
+rules:
+  # Read-only cluster evidence used by diagnose_incident and the runbook
+  # preconditions (current deployment state, rollout verification).
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events", "services"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  {{- if $.Values.rbac.writeEnabled }}
+  # Minimal write surface for the closed runbook catalog. Restart and rollback
+  # are strategic-merge patches; scale uses the deployments/scale subresource.
+  # There is deliberately no access to secrets, configmaps or cluster-scoped
+  # resources, and no delete verb.
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "patch", "update"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $role }}
+  namespace: {{ . }}
+  labels:
+    {{- include "beacon-lib.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $role }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ $ns }}
+{{- end }}
+{{- end }}

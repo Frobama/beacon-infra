@@ -6,6 +6,16 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
+  name: demo-apps
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+---
+apiVersion: v1
+kind: Namespace
+metadata:
   name: data
 ---
 apiVersion: v1

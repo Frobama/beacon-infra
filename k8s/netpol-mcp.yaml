@@ -1,3 +1,11 @@
+# Network policies for the MCP (phase 5B).
+#
+# Applied with `kubectl apply -f k8s/netpol-mcp.yaml` by `make k8s-deploy`.
+#
+# IMPORTANT: policies are only enforced if the CNI supports them. kind's default
+# CNI (kindnet) ignores NetworkPolicy; install Calico or Cilium (see the README
+# and `make netpol-check`) to actually restrict traffic in the local cluster.
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -10,6 +18,7 @@ spec:
   policyTypes:
     - Ingress
   ingress:
+    # Only the backend is allowed to reach the MCP API.
     - from:
         - podSelector:
             matchLabels:
@@ -17,3 +26,52 @@ spec:
       ports:
         - protocol: TCP
           port: 8090
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-egress
+  namespace: beacon
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp
+  policyTypes:
+    - Egress
+  egress:
+    # Cluster DNS (CoreDNS runs in kube-system).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Kubernetes API server. Both selectors are included because the destination
+    # seen by the policy depends on whether the CNI evaluates before or after the
+    # service DNAT: the `kubernetes.default` ClusterIP (kind's default service
+    # CIDR is 10.96.0.0/12) and the apiserver pods in kube-system.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+        - ipBlock:
+            cidr: 10.96.0.0/12
+      ports:
+        - protocol: TCP
+          port: 443
+    # Optional: Google Gemini API used by the LLM-summarised diagnosis. Remove
+    # this rule if the LLM is not configured. Private ranges are excluded so
+    # this never grants access to in-cluster workloads.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443

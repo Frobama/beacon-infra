@@ -53,6 +53,22 @@ jobs:
           for deployment in incidents alerts notifications mcp backend frontend; do
             kubectl rollout status deployment/"$deployment" -n beacon --timeout=300s
           done
+      - name: Authenticate demo users (5B)
+        run: |
+          login() {
+            curl --silent --show-error \
+              -H 'Content-Type: application/json' \
+              --data "$(jq -nc --arg u "$1" --arg p "$2" '{query:"mutation($u:String!,$p:String!){ login(input:{username:$u,password:$p}){ token } }",variables:{u:$u,p:$p}}')" \
+              http://beacon.localtest.me/graphql | jq -r '.data.login.token'
+          }
+          OPERATOR_TOKEN="$(login operator operator)"
+          APPROVER_TOKEN="$(login approver approver)"
+          test -n "$OPERATOR_TOKEN" && test "$OPERATOR_TOKEN" != "null"
+          test -n "$APPROVER_TOKEN" && test "$APPROVER_TOKEN" != "null"
+          {
+            echo "OPERATOR_TOKEN=$OPERATOR_TOKEN"
+            echo "APPROVER_TOKEN=$APPROVER_TOKEN"
+          } >> "$GITHUB_ENV"
       - name: Send alert, resolve incident, and verify MCP postmortem generation
         run: |
           ALERTS_WEBHOOK_TOKEN=beacon-local-token \
@@ -61,6 +77,7 @@ jobs:
           for attempt in $(seq 1 30); do
             result="$(curl --silent --show-error \
               -H 'Content-Type: application/json' \
+              -H "Authorization: Bearer ${OPERATOR_TOKEN}" \
               -d '{"query":"{ incidents { id title } }"}' \
               http://beacon.localtest.me/graphql)"
             if echo "$result" | grep -q 'e2e-checkout'; then
@@ -79,6 +96,7 @@ jobs:
           # Verify AI analysis via MCP
           analysis="$(curl --silent --show-error \
             -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer ${OPERATOR_TOKEN}" \
             -d "{\"query\":\"{ incident(id: \\\"$INCIDENT_ID\\\") { aiSummary suggestedSeverity { severity } } }\"}" \
             http://beacon.localtest.me/graphql)"
           echo "$analysis" | grep -q 'suggestedSeverity'
@@ -86,11 +104,13 @@ jobs:
           # Resolve incident and generate postmortem draft via MCP
           curl --silent --show-error \
             -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer ${OPERATOR_TOKEN}" \
             -d "{\"query\":\"mutation { resolveIncident(id: \\\"$INCIDENT_ID\\\") { id status } }\"}" \
             http://beacon.localtest.me/graphql | grep -q 'RESOLVED'
 
           pm_draft="$(curl --silent --show-error \
             -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer ${OPERATOR_TOKEN}" \
             -d "{\"query\":\"mutation { generatePostmortem(incidentId: \\\"$INCIDENT_ID\\\") { incidentId status origin contentMarkdown } }\"}" \
             http://beacon.localtest.me/graphql)"
           echo "$pm_draft" | grep -q 'DRAFT'
@@ -99,6 +119,23 @@ jobs:
           # Publish postmortem and verify incident moves to POSTMORTEM
           pm_pub="$(curl --silent --show-error \
             -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer ${OPERATOR_TOKEN}" \
             -d "{\"query\":\"mutation { publishPostmortem(incidentId: \\\"$INCIDENT_ID\\\") { incidentId status } }\"}" \
             http://beacon.localtest.me/graphql)"
           echo "$pm_pub" | grep -q 'PUBLISHED'
+      - name: Deploy and break the demo app (5B)
+        run: |
+          make demo-image
+          make demo-up
+          make demo-break-image
+          kubectl wait --for=jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}'=2 \
+            deployment/demo-app -n demo-apps --timeout=120s
+          ALERTS_WEBHOOK_TOKEN=beacon-local-token \
+            scripts/send-alert.sh demo-app critical http://alerts.localtest.me
+      - name: Runbook request, approval and execution (5B)
+        run: scripts/e2e-runbook.sh
+      - name: Verify the MCP RBAC (5B)
+        run: make verify-rbac
+      - name: Verify the MCP NetworkPolicy (5B, needs Calico or Cilium)
+        if: vars.BEACON_NETPOL_CNI == 'calico'
+        run: make netpol-check

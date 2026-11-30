@@ -130,6 +130,10 @@ services:
     environment:
       PORT: "8090"
       MCP_API_TOKEN: ${MCP_API_TOKEN:-beacon-local-mcp-token}
+      # Must match the backend so approval token HMACs verify.
+      MCP_APPROVAL_SECRET: ${MCP_APPROVAL_SECRET:-beacon-local-approval-secret}
+      MCP_K8S_ALLOWED_NAMESPACES: ${MCP_K8S_ALLOWED_NAMESPACES:-demo-apps}
+      RUNBOOKS_ENABLED: ${RUNBOOKS_ENABLED:-true}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     ports:
@@ -154,6 +158,15 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:${FRONTEND_PORT:-3000},http://127.0.0.1:${FRONTEND_PORT:-3000},http://0.0.0.0:${FRONTEND_PORT:-3000}}
       MCP_URL: http://mcp:8090
       MCP_API_TOKEN: ${MCP_API_TOKEN:-beacon-local-mcp-token}
+      # Budget for a full runbook execution (the MCP waits for the rollout).
+      MCP_RUNBOOK_TIMEOUT_MS: ${MCP_RUNBOOK_TIMEOUT_MS:-120000}
+      # Shared with the MCP. Leave JWT_SECRET/AUTH_USERS empty to keep the
+      # no-login demo user; set both to enable authentication.
+      MCP_APPROVAL_SECRET: ${MCP_APPROVAL_SECRET:-beacon-local-approval-secret}
+      RUNBOOK_APPROVAL_TOKEN_TTL_SECONDS: ${RUNBOOK_APPROVAL_TOKEN_TTL_SECONDS:-120}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_EXPIRES_IN_SECONDS: ${JWT_EXPIRES_IN_SECONDS:-3600}
+      AUTH_USERS: ${AUTH_USERS:-}
     ports:
       - "${BACKEND_PORT:-3001}:3000"
     depends_on:
@@ -190,6 +203,21 @@ services:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     command:
       - "--config.file=/etc/alertmanager/alertmanager.yml"
+    restart: unless-stopped
+
+  demo-app:
+    profiles: ["demo"]
+    build:
+      context: ./demo-app
+    environment:
+      PORT: "8080"
+      APP_SERVICE: demo-app
+      FAILURE_MODE: ${DEMO_FAILURE_MODE:-none}
+      OOM_AFTER_MS: ${DEMO_OOM_AFTER_MS:-5000}
+      CRASH_AFTER_MS: ${DEMO_CRASH_AFTER_MS:-5000}
+      LATENCY_MS: ${DEMO_LATENCY_MS:-1500}
+    ports:
+      - "${DEMO_APP_PORT:-8080}:8080"
     restart: unless-stopped
 
 volumes:

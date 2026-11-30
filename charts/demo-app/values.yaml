@@ -1,0 +1,33 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/frobama/beacon-demo-app
+  tag: sha-placeholder
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# none | oom | crash | latency
+failureMode: none
+oomAfterMs: 5000
+crashAfterMs: 5000
+latencyMs: 1500
+
+containerPort: 8080
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 32Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+securityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000

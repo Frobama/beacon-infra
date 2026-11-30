@@ -1,0 +1,140 @@
+{{- $r := .Values.rules -}}
+{{- $ns := $r.demoNamespace -}}
+{{- $anyEnabled := or $r.deploymentUnavailable.enabled $r.replicasBelowDesired.enabled $r.podRestartLoop.enabled $r.containerOomKilled.enabled $r.imagePullError.enabled $r.podNotReady.enabled -}}
+{{- if $anyEnabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "observability.name" . }}-rules
+  labels:
+    {{- include "observability.labels" . | nindent 4 }}
+    app.kubernetes.io/component: prometheus
+data:
+  demo-workloads.yaml: |
+    # Every alert carries `service` (= Deployment name) and `severity` so the
+    # beacon-alerts webhook can attach it to the right incident. Pod-level rules
+    # derive `service` from the owning ReplicaSet name, stripping the pod-template
+    # hash suffix that Kubernetes appends to it.
+    groups:
+      - name: beacon-demo-workloads
+        rules:
+          {{- if $r.deploymentUnavailable.enabled }}
+          - alert: BeaconDeploymentUnavailable
+            expr: kube_deployment_status_replicas_unavailable{namespace="{{ $ns }}"} > 0
+            for: {{ $r.deploymentUnavailable.for }}
+            labels:
+              severity: {{ $r.deploymentUnavailable.severity | quote }}
+              service: '{{ "{{ $labels.deployment }}" }}'
+            annotations:
+              summary: 'Deployment {{ "{{ $labels.deployment }}" }} has unavailable replicas'
+              description: >-
+                Deployment {{ "{{ $labels.deployment }}" }} in namespace
+                {{ "{{ $labels.namespace }}" }} has {{ "{{ $value }}" }} unavailable
+                replica(s).
+          {{- end }}
+          {{- if $r.replicasBelowDesired.enabled }}
+          - alert: BeaconDeploymentReplicasBelowDesired
+            expr: |
+              kube_deployment_spec_replicas{namespace="{{ $ns }}"}
+                > on (namespace, deployment)
+              kube_deployment_status_replicas_available{namespace="{{ $ns }}"}
+            for: {{ $r.replicasBelowDesired.for }}
+            labels:
+              severity: {{ $r.replicasBelowDesired.severity | quote }}
+              service: '{{ "{{ $labels.deployment }}" }}'
+            annotations:
+              summary: 'Deployment {{ "{{ $labels.deployment }}" }} is below its desired replicas'
+              description: >-
+                Deployment {{ "{{ $labels.deployment }}" }} desires more replicas
+                than are currently available.
+          {{- end }}
+          {{- if $r.podRestartLoop.enabled }}
+          - alert: BeaconPodRestartLoop
+            expr: |
+              label_replace(
+                max by (namespace, owner_name) (
+                  (increase(kube_pod_container_status_restarts_total{namespace="{{ $ns }}"}[10m]) >= {{ $r.podRestartLoop.threshold }})
+                  * on (namespace, pod) group_left (owner_name)
+                  kube_pod_owner{owner_kind="ReplicaSet", namespace="{{ $ns }}"}
+                ),
+                "service", "$1", "owner_name", "(.*)-[a-z0-9]+$"
+              )
+            for: {{ $r.podRestartLoop.for }}
+            labels:
+              severity: {{ $r.podRestartLoop.severity | quote }}
+              service: '{{ "{{ $labels.service }}" }}'
+            annotations:
+              summary: 'Pods of {{ "{{ $labels.service }}" }} are restarting repeatedly'
+              description: >-
+                A container of deployment {{ "{{ $labels.service }}" }} restarted
+                {{ $r.podRestartLoop.threshold }} or more times in the last 10
+                minutes.
+          {{- end }}
+          {{- if $r.containerOomKilled.enabled }}
+          - alert: BeaconContainerOomKilled
+            expr: |
+              label_replace(
+                max by (namespace, owner_name) (
+                  (
+                    (kube_pod_container_status_last_terminated_reason{reason="OOMKilled", namespace="{{ $ns }}"} == 1)
+                    and on (namespace, pod, container)
+                    (increase(kube_pod_container_status_restarts_total{namespace="{{ $ns }}"}[10m]) > 0)
+                  )
+                  * on (namespace, pod) group_left (owner_name)
+                  kube_pod_owner{owner_kind="ReplicaSet", namespace="{{ $ns }}"}
+                ),
+                "service", "$1", "owner_name", "(.*)-[a-z0-9]+$"
+              )
+            for: {{ $r.containerOomKilled.for }}
+            labels:
+              severity: {{ $r.containerOomKilled.severity | quote }}
+              service: '{{ "{{ $labels.service }}" }}'
+            annotations:
+              summary: 'Container in {{ "{{ $labels.service }}" }} was OOMKilled'
+              description: >-
+                A container of deployment {{ "{{ $labels.service }}" }} hit its
+                memory limit and was terminated with OOMKilled.
+          {{- end }}
+          {{- if $r.imagePullError.enabled }}
+          - alert: BeaconImagePullError
+            expr: |
+              label_replace(
+                max by (namespace, owner_name) (
+                  (kube_pod_container_status_waiting_reason{reason=~"ErrImagePull|ImagePullBackOff|InvalidImageName|CreateContainerConfigError", namespace="{{ $ns }}"} == 1)
+                  * on (namespace, pod) group_left (owner_name)
+                  kube_pod_owner{owner_kind="ReplicaSet", namespace="{{ $ns }}"}
+                ),
+                "service", "$1", "owner_name", "(.*)-[a-z0-9]+$"
+              )
+            for: {{ $r.imagePullError.for }}
+            labels:
+              severity: {{ $r.imagePullError.severity | quote }}
+              service: '{{ "{{ $labels.service }}" }}'
+            annotations:
+              summary: 'Deployment {{ "{{ $labels.service }}" }} cannot pull its image'
+              description: >-
+                A container of deployment {{ "{{ $labels.service }}" }} is stuck
+                waiting because its image cannot be pulled.
+          {{- end }}
+          {{- if $r.podNotReady.enabled }}
+          - alert: BeaconPodNotReady
+            expr: |
+              label_replace(
+                max by (namespace, owner_name) (
+                  (kube_pod_status_ready{condition="false", namespace="{{ $ns }}"} == 1)
+                  * on (namespace, pod) group_left (owner_name)
+                  kube_pod_owner{owner_kind="ReplicaSet", namespace="{{ $ns }}"}
+                ),
+                "service", "$1", "owner_name", "(.*)-[a-z0-9]+$"
+              )
+            for: {{ $r.podNotReady.for }}
+            labels:
+              severity: {{ $r.podNotReady.severity | quote }}
+              service: '{{ "{{ $labels.service }}" }}'
+            annotations:
+              summary: 'A pod of {{ "{{ $labels.service }}" }} is not ready'
+              description: >-
+                A pod of deployment {{ "{{ $labels.service }}" }} has stayed not
+                Ready for longer than the alert threshold.
+          {{- end }}
+{{- end }}

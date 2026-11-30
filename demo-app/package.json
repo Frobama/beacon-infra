@@ -1,0 +1,14 @@
+{
+  "name": "beacon-demo-app",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Demo workload used by the Beacon phase 5A diagnosis scenarios",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

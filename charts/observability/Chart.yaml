@@ -1,0 +1,6 @@
+apiVersion: v2
+name: observability
+description: Beacon demo observability stack (Prometheus, Alertmanager, kube-state-metrics)
+type: application
+version: 0.1.0
+appVersion: "0.5.0"

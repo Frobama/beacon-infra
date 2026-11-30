@@ -13,6 +13,14 @@ on:
         type: boolean
         required: false
         default: false
+      context:
+        type: string
+        required: false
+        default: "."
+      dispatch:
+        type: boolean
+        required: false
+        default: true
     secrets:
       INFRA_DISPATCH_TOKEN:
         required: false
@@ -35,7 +43,7 @@ jobs:
         run: make proto
 
       - name: Build image for scan
-        run: docker build --pull -t "${{ inputs.image }}:ci" .
+        run: docker build --pull -t "${{ inputs.image }}:ci" "${{ inputs.context }}"
 
       - name: Scan image
         uses: aquasecurity/trivy-action@v0.36.0
@@ -70,7 +78,7 @@ jobs:
         if: steps.meta.outcome == 'success'
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ inputs.context }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -78,7 +86,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Notify beacon-infra of the published image
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push' && inputs.dispatch
         env:
           GH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
           SERVICE: ${{ inputs.service }}

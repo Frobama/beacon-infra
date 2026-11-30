@@ -44,7 +44,7 @@ Monitoreo de NATS: <http://localhost:8222>
 - Fase 0: Docker Compose (este estado).
 - Fase 1: se agregan los contenedores de cada servicio.
 - Fase 3: Helm charts y despliegue en Kubernetes (kind).
-- Fase 5: app de demo y RBAC para el MCP.
+- Fase 5: app de demo, RBAC del MCP y ejecución de runbooks con aprobación.
 
 ## Aplicaciones (Fase 1)
 
@@ -79,7 +79,7 @@ make alert      # envía una alerta de prueba (servicio, severidad y URL opciona
 
 ## Kubernetes local (Fase 3)
 
-Los charts crean los namespaces `beacon`, `data` y `messaging`. Los valores de aplicación están en `charts/`; `charts/beacon-lib` comparte las plantillas de Deployments, Services, probes, Ingress, ServiceAccounts, HPA y PodDisruptionBudget.
+Los charts crean los namespaces `beacon`, `data`, `messaging`, `demo-apps` y `observability`. Los valores de aplicación están en `charts/`; `charts/beacon-lib` comparte las plantillas de Deployments, Services, probes, Ingress, ServiceAccounts, HPA y PodDisruptionBudget.
 
 ```bash
 make k8s-up       # crea kind, instala ingress-nginx y metrics-server
@@ -159,3 +159,134 @@ curl -X POST http://localhost:9093/api/v2/alerts \
 
 Alertmanager reenvía las alertas activas periódicamente al webhook de Alertas,
 lo que permite observar la deduplicación. En Windows se recomienda usar WSL2.
+
+## Demo y diagnóstico de solo lectura (Fase 5A)
+
+`demo-app` es un workload mínimo que simula fallas para probar el diagnóstico del
+MCP sobre el cluster. El chart `charts/demo-app` lo despliega en el namespace
+`demo-apps`; `charts/observability` levanta Prometheus, Alertmanager y
+kube-state-metrics para generar alertas reales a partir del estado del Deployment.
+
+```bash
+make k8s-up && make k8s-load && make k8s-deploy
+make demo-image && make demo-up && make obs-up
+make demo-break-oom      # OOMKilled
+make demo-break-image    # ImagePullBackOff
+make demo-break-crash    # CrashLoopBackOff
+make demo-fix            # vuelve a estado sano
+make obs-down            # elimina el stack de observabilidad
+```
+
+El chart de observabilidad define reglas para `demo-apps` que cubren reinicios en
+bucle, `OOMKilled`, pods que no quedan listos, fallos de descarga de imagen y
+réplicas por debajo de las deseadas. Cada alerta lleva las etiquetas `service`
+(igual al nombre del Deployment) y `severity`, y Alertmanager la envía al webhook
+de Alertas con el token Bearer del Secret `alerts-webhook-token` (namespace
+`observability`), que crea `scripts/k8s-secrets.sh`. Con el incidente creado, el
+detalle en el frontend muestra el panel "Diagnóstico del cluster".
+
+Modelo de seguridad (5A): el ServiceAccount del MCP recibe un Role por namespace con
+`get/list/watch` sobre pods, logs, events, services, deployments y replicasets, y
+no tiene acceso a secrets. kube-state-metrics usa un ClusterRole de solo lectura
+que también excluye secrets y configmaps. La fase 5B amplía este Role con los
+verbos mínimos de escritura; ver la sección siguiente.
+
+El stack de observabilidad es solo para Kubernetes (kube-state-metrics lee la API
+del cluster). Para probar el flujo de alertas sin Prometheus usa `make alert` o
+`./scripts/send-alert.sh demo-app warning`.
+
+## Runbooks, aprobaciones y ejecución (Fase 5B)
+
+La 5B convierte el diagnóstico en acciones: el MCP ejecuta un catálogo cerrado de
+runbooks, siempre con aprobación humana, token firmado y auditoría en el timeline.
+
+### Autenticación mínima
+
+El backend habilita autenticación cuando existen `JWT_SECRET` y `AUTH_USERS`
+(ambos los crea `scripts/k8s-secrets.sh`). En el clúster local se crean tres
+usuarios de demo:
+
+| Usuario | Contraseña | Roles |
+|---|---|---|
+| `viewer` | `viewer` | viewer |
+| `operator` | `operator` | viewer, operator |
+| `approver` | `approver` | viewer, approver |
+
+Cámbialos con `AUTH_USERS='[{"username":"..."}]' scripts/k8s-secrets.sh`. Sin
+`JWT_SECRET` ni `AUTH_USERS` el backend usa el usuario sintético `demo` con todos
+los roles (cómodo para desarrollo, no para probar la aprobación). En Docker
+Compose la autenticación está desactivada por defecto; exporta `JWT_SECRET` y
+`AUTH_USERS` para activarla.
+
+### Flujo paso a paso
+
+1. Rompe la demo: `make demo-break-image` (o `make demo-break-oom`).
+2. Entra en <http://beacon.localtest.me> como `operator`, abre el incidente y
+   pulsa "Diagnosticar".
+3. En "Runbooks" elige `rollback_deployment` (o el recomendado), ajusta los
+   parámetros y pulsa "Solicitar".
+4. Entra como `approver` (o abre `/approvals`), revisa el comando equivalente de
+   `kubectl` y aprueba. Para riesgo alto hay que escribir el nombre del
+   deployment.
+5. La ejecución pasa a `RUNNING` y luego a `SUCCEEDED` (o `FAILED`) y muestra el
+   estado antes y después y el resultado de la verificación del rollout.
+6. El timeline del incidente registra quién pidió, quién aprobó y el resultado.
+
+La prueba automatizada equivalente se ejecuta con `scripts/e2e-runbook.sh`
+(también forma parte de `kind-e2e.yml`).
+
+### Verificar los límites de seguridad
+
+```bash
+make verify-rbac     # kubectl auth can-i impersonando el SA del MCP
+make netpol-check    # un pod ajeno no puede alcanzar el MCP
+```
+
+`make verify-rbac` comprueba que el ServiceAccount del MCP puede leer
+pods/logs/eventos/servicios y deployments/replicasets, parchear deployments y el
+subrecurso `deployments/scale`, y que **no** puede leer secretos ni configmaps,
+borrar recursos, salir de `demo-apps` ni usar permisos de clúster.
+
+`make netpol-check` solo pasa si el CNI aplica NetworkPolicy. **kindnet (el CNI
+por defecto de kind) no las aplica**; para probarlas de verdad hay que crear el
+clúster con Calico o Cilium. Mientras no se haga, las políticas quedan aplicadas
+pero sin efecto. La prueba de punta a punta en CI ejecuta esta comprobación solo
+si existe la variable de repositorio `BEACON_NETPOL_CNI=calico`.
+
+### Modelo de seguridad de la 5B
+
+- **RBAC mínimo** por namespace (Role `mcp-runbook`): lectura de evidencia y solo
+  `patch` de deployments y `deployments/scale`; sin secrets, configmaps, deletes
+  ni permisos de clúster. Se puede volver a solo lectura con
+  `--set rbac.writeEnabled=false`.
+- **Lista cerrada** de runbooks validada dos veces (backend y MCP) contra el
+  esquema y contra el estado real del clúster; solo workloads con
+  `beacon.io/managed=true` en `demo-apps`.
+- **Aprobación** con cuatro ojos, token HMAC de vida corta y uso único; el MCP
+  rechaza tokens reutilizados o vencidos.
+- **NetworkPolicy**: solo el backend entra al MCP; el MCP solo sale a DNS, a la
+  API de Kubernetes y, si se configura, al LLM (`k8s/netpol-mcp.yaml`).
+- **Secretos fuera de Git** (`mcp-app`, `backend-app`): `MCP_API_TOKEN`,
+  `MCP_APPROVAL_SECRET`, `JWT_SECRET`, `AUTH_USERS` y `GEMINI_API_KEY` opcional.
+- **Interruptor general** `RUNBOOKS_ENABLED=false` en el chart del MCP: apaga la
+  ejecución y deja el diagnóstico funcionando.
+
+### Variables nuevas
+
+| Variable | Dónde | Valor por defecto |
+|---|---|---|
+| `RUNBOOKS_ENABLED` | MCP | `true` |
+| `MCP_APPROVAL_SECRET` | MCP y backend | secreto local `mcp-app/approval-secret` |
+| `RUNBOOK_APPROVAL_TOKEN_TTL_SECONDS` | backend | `120` |
+| `MCP_RUNBOOK_TIMEOUT_MS` | backend | `120000` (mayor que el timeout de rollout del MCP) |
+| `JWT_SECRET` | backend | secreto local `backend-app/jwt-secret` |
+| `JWT_EXPIRES_IN_SECONDS` | backend | `3600` |
+| `AUTH_USERS` | backend | secreto local `backend-app/auth-users` |
+
+### Restaurar el estado
+
+```bash
+make demo-fix     # vuelve a la app sana (failureMode=none)
+make demo-up      # redespliega la revisión sana
+make obs-down     # elimina el stack de observabilidad
+```

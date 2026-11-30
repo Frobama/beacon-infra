@@ -22,7 +22,7 @@ metadata:
   name: {{ include "beacon-lib.name" . }}
   labels:
     {{- include "beacon-lib.labels" . | nindent 4 }}
-automountServiceAccountToken: false
+automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken | default false }}
 {{- end }}
 {{- if .Values.configMap.enabled }}
 ---

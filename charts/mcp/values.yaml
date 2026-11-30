@@ -7,6 +7,7 @@ imagePullSecrets: []
 serviceAccount:
   create: true
   name: ""
+  automountServiceAccountToken: true
 containerPorts:
   - name: http
     containerPort: 8090
@@ -23,10 +24,19 @@ env:
     value: "8090"
   - name: GEMINI_MODEL
     value: gemini-3.5-flash-lite
+  - name: MCP_K8S_ALLOWED_NAMESPACES
+    value: demo-apps
+  # Global kill switch for runbook execution. Diagnosis keeps working when off.
+  - name: RUNBOOKS_ENABLED
+    value: "true"
 secretEnv:
   - name: MCP_API_TOKEN
     secretName: mcp-app
     key: api-token
+  # Shared HMAC secret used to verify the backend's approval tokens.
+  - name: MCP_APPROVAL_SECRET
+    secretName: mcp-app
+    key: approval-secret
   - name: GEMINI_API_KEY
     secretName: mcp-app
     key: gemini-api-key
@@ -73,3 +83,13 @@ autoscaling:
 podDisruptionBudget:
   enabled: false
   minAvailable: 1
+
+rbac:
+  enabled: true
+  # When true the MCP service account also gets patch on deployments and
+  # deployments/scale, which the runbook catalog needs (phase 5B). Set to false
+  # to fall back to a strictly read-only (diagnosis only) deployment.
+  writeEnabled: true
+  # Namespaces where the MCP may read workload state and run runbooks.
+  namespaces:
+    - demo-apps
