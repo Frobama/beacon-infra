@@ -33,6 +33,9 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
+        runAsUser: {{ .Values.securityContext.runAsUser }}
+        runAsGroup: {{ .Values.securityContext.runAsGroup }}
+        fsGroup: {{ .Values.securityContext.fsGroup }}
       containers:
         - name: nats
           image: "{{ .Values.natsImage.repository }}:{{ .Values.natsImage.tag }}"

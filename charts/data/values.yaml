@@ -53,6 +53,15 @@ databases:
       - name: MONGO_INITDB_ROOT_PASSWORD
         secretName: notifications-db
         key: password
+# The official postgres/timescale/mongo images start as root and drop
+# privileges with gosu, so they cannot run with runAsNonRoot, a read-only root
+# filesystem, or all capabilities dropped. Tighten these only if you switch to
+# images designed to run as a non-root user.
+podSecurityContext:
+  fsGroup: 10001
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+
 resources:
   requests:
     cpu: 100m

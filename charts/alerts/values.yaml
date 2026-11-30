@@ -69,11 +69,12 @@ resources:
     cpu: 500m
     memory: 384Mi
 securityContext:
-  runAsUser: 10001
-  runAsGroup: 10001
-  fsGroup: 10001
+  # Matches the distroless nonroot USER of the alerts image.
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
 migration:
-  command: ["./alerts", "migrate"]
+  command: ["/app/beacon-alerts", "migrate"]
 ingress:
   enabled: true
   className: nginx

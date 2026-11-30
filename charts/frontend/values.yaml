@@ -62,9 +62,10 @@ resources:
     cpu: 500m
     memory: 512Mi
 securityContext:
-  runAsUser: 10001
-  runAsGroup: 10001
-  fsGroup: 10001
+  # Matches the `node` USER (uid 1000) of the runtime image.
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
 ingress:
   enabled: true
   className: nginx

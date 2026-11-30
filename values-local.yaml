@@ -3,4 +3,4 @@ image:
   pullPolicy: IfNotPresent
 
 migration:
-  command: ["./alerts", "migrate"]
+  command: ["/app/beacon-alerts", "migrate"]

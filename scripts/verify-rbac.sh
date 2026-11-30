@@ -19,14 +19,22 @@ fail=0
 
 check() {
   local expected="$1" verb="$2" resource="$3" namespace="$4"
-  local answer
-  answer="$(kubectl auth can-i "$verb" "$resource" --namespace "$namespace" --as="$AS" 2>/dev/null || true)"
+  local display="$resource" answer subresource=""
+  # `kubectl auth can-i` only honours subresources reliably via --subresource;
+  # passing "deployments/scale" as the resource name gives false negatives.
+  if [[ "$resource" == */* ]]; then
+    subresource="${resource#*/}"
+    resource="${resource%%/*}"
+  fi
+  local extra=()
+  [[ -n "$subresource" ]] && extra=(--subresource="$subresource")
+  answer="$(kubectl auth can-i "$verb" "$resource" ${extra[@]:+"${extra[@]}"} --namespace "$namespace" --as="$AS" 2>/dev/null || true)"
   if [[ "$answer" == "$expected" ]]; then
-    printf '  ok   %-7s %-22s -n %s\n' "$verb" "$resource" "$namespace"
+    printf '  ok   %-7s %-22s -n %s\n' "$verb" "$display" "$namespace"
     pass=$((pass + 1))
   else
     printf '  FAIL %-7s %-22s -n %s (expected %s, got %s)\n' \
-      "$verb" "$resource" "$namespace" "$expected" "${answer:-error}"
+      "$verb" "$display" "$namespace" "$expected" "${answer:-error}"
     fail=$((fail + 1))
   fi
 }

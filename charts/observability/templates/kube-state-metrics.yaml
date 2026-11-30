@@ -120,13 +120,13 @@ spec:
           livenessProbe:
             httpGet:
               path: /healthz
-              port: telemetry
+              port: http-metrics
             initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 3
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: telemetry
             initialDelaySeconds: 5
             periodSeconds: 10

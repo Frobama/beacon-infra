@@ -61,9 +61,10 @@ resources:
     cpu: 500m
     memory: 384Mi
 securityContext:
-  runAsUser: 10001
-  runAsGroup: 10001
-  fsGroup: 10001
+  # Matches the `app` USER (uid 1654) of the ASP.NET runtime image.
+  runAsUser: 1654
+  runAsGroup: 1654
+  fsGroup: 1654
 ingress:
   enabled: false
   className: nginx

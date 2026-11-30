@@ -2,6 +2,12 @@ natsImage:
   repository: nats
   tag: 2.10.25-alpine
   pullPolicy: IfNotPresent
+securityContext:
+  # The official nats image does not declare a USER (runs as root), so pin a
+  # non-root uid explicitly to satisfy runAsNonRoot.
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
 resources:
   requests:
     cpu: 50m
