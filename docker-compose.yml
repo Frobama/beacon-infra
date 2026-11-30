@@ -150,7 +150,8 @@ services:
       INCIDENTS_GRPC_URL: incidents:9090
       ALERTS_GRPC_URL: alerts:9091
       NATS_URL: nats://nats:4222
-      CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-3000}
+      # Orígenes permitidos por CORS. Añade aquí la IP/host desde la que abras el frontend.
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:${FRONTEND_PORT:-3000},http://127.0.0.1:${FRONTEND_PORT:-3000},http://0.0.0.0:${FRONTEND_PORT:-3000}}
       MCP_URL: http://mcp:8090
       MCP_API_TOKEN: ${MCP_API_TOKEN:-beacon-local-mcp-token}
     ports:
@@ -171,7 +172,9 @@ services:
     build:
       context: ../beacon-frontend
       args:
-        NEXT_PUBLIC_GRAPHQL_URL: http://localhost:${BACKEND_PORT:-3001}/graphql
+        # URL que el navegador usará para hablar con el backend (se hornea en build).
+        # Para acceder desde otro equipo, expórtala con la IP LAN y reconstruye la imagen.
+        NEXT_PUBLIC_GRAPHQL_URL: ${NEXT_PUBLIC_GRAPHQL_URL:-http://localhost:${BACKEND_PORT:-3001}/graphql}
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     depends_on:
